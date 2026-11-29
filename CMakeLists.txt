@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.22)
 # This must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
-project(SimpleExciter VERSION 1.0.0)
+project(SimpleExciter VERSION 1.0.1)
 
 # ---------------------------------------------------------------------------
 # JUCE (fetched automatically by CMake; no need to install it manually)
