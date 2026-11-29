@@ -24,7 +24,9 @@ SimpleExciterAudioProcessor::createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    // Bypass: false = effect ON (default), true = true bypass.
+    // Bypass: false = effect ON (default), true = bypass.
+    // Switching is crossfaded (~40 ms, see smoothedBypassGain) to
+    // avoid click noise; fully bypassed = dry passthrough unchanged.
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { bypassParameterID, 1 }, "Bypass", false));
 
@@ -140,6 +142,12 @@ void SimpleExciterAudioProcessor::prepareToPlay (double sampleRate, int)
     smoothedOutputGain.setCurrentAndTargetValue (
         juce::Decibels::decibelsToGain (outputParameter->load()));
 
+    // Bypass crossfade: ~40 ms ramp. Initialise to the current state
+    // (not faded in) so loading a bypassed session starts bypassed.
+    smoothedBypassGain.reset (sampleRate, 0.04);
+    smoothedBypassGain.setCurrentAndTargetValue (
+        bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
+
     lastMode = -1;
 }
 
@@ -166,16 +174,16 @@ void SimpleExciterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
     for (auto i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    // True bypass: dry signal passes through completely unchanged
-    // (no Output gain, no filtering).
-    if (bypassParameter->load() > 0.5f)
-    {
-        // Keep the mode tracker in sync so un-bypassing does not
-        // suddenly apply a preset that was selected while bypassed.
-        lastMode = (int) modeParameter->load();
-        return;
-    }
-
+    // v1.0.1: no hard true-bypass early return. The full DSP chain
+    // always runs (even while bypassed) so the high-pass filter and
+    // DC-blocker state stay continuous, and the dry/wet output is
+    // crossfaded per sample via smoothedBypassGain (~40 ms). The old
+    // early return froze the filter state and jumped instantly
+    // between dry and wet, which caused a click/pop on toggle.
+    // Note: applyModePresetIfChanged() now also runs while bypassed,
+    // so a preset selected while bypassed is applied immediately
+    // (previously the mode tracker was silently kept in sync and the
+    // preset was only applied after un-bypassing in some cases).
     applyModePresetIfChanged();
 
     smoothedDrivePercent.setTargetValue (driveParameter->load());
@@ -183,6 +191,8 @@ void SimpleExciterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
     smoothedMixPercent.setTargetValue (mixParameter->load());
     smoothedOutputGain.setTargetValue (
         juce::Decibels::decibelsToGain (outputParameter->load()));
+    smoothedBypassGain.setTargetValue (
+        bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
 
     const int numChannels = juce::jmin (buffer.getNumChannels(), 2);
     const int numSamples  = buffer.getNumSamples();
@@ -196,6 +206,7 @@ void SimpleExciterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
         const float freqHz     = smoothedFreqHz.getNextValue();
         const float mixAmount  = smoothedMixPercent.getNextValue() / 100.0f;
         const float outputGain = smoothedOutputGain.getNextValue();
+        const float bypassGain = smoothedBypassGain.getNextValue(); // 1 = on, 0 = bypassed
 
         for (int channel = 0; channel < numChannels; ++channel)
         {
@@ -228,7 +239,12 @@ void SimpleExciterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
             // --- Mix back with the dry signal, then Output gain -----------
             // Mix is additive: at 0 % you hear the dry signal only, and
             // the exciter signal is added on top as Mix is raised.
-            data[sample] = (dry + exciter * mixAmount) * outputGain;
+            const float wet = (dry + exciter * mixAmount) * outputGain;
+
+            // Bypass crossfade: dry is the raw input, unchanged (no
+            // Output gain), so once the fade completes (bypassGain == 0)
+            // the bypassed sound is exactly the previous true bypass.
+            data[sample] = dry * (1.0f - bypassGain) + wet * bypassGain;
         }
     }
 }

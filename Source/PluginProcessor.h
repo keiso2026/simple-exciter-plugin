@@ -19,7 +19,11 @@
     dry signal is the classic, primitive exciter principle.
 
     Parameters (all automatable, via APVTS):
-      bypass  bool    false = effect ON, true = true bypass (dry only)
+      bypass  bool    false = effect ON, true = bypass (dry only).
+                      Switching is crossfaded over ~40 ms (see
+                      smoothedBypassGain) to avoid click/pop noise;
+                      once the fade completes, bypass is a true
+                      dry passthrough (no Output gain).
       drive   0..100 %          default 40
       freq    1000..12000 Hz    default 3000 (log-ish skew)
       mix     0..100 %          default 30
@@ -113,6 +117,13 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedFreqHz;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMixPercent;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputGain;
+
+    // Bypass crossfade (v1.0.1): 1.0 = effect fully on, 0.0 = fully
+    // bypassed. Ramped over ~40 ms per sample so toggling ON/OFF does
+    // not produce a click from the dry/wet waveform discontinuity.
+    // The DSP chain always runs, so the filter / DC-blocker state
+    // stays continuous while bypassed.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedBypassGain;
 
     double currentSampleRate = 44100.0;
 
