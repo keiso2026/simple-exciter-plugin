@@ -126,3 +126,11 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Simple Excit
 └── .github/workflows/
     └── build.yml             GitHub Actions の自動ビルド設定（minos確認ステップ付き）
 ```
+
+## ライセンス
+
+Copyright (C) 2026 keiso
+
+このプロジェクトはフリーソフトウェアです。GNU Affero General Public License v3.0（AGPL-3.0）の条件のもとで利用できます。全文は同梱の LICENSE ファイルをご覧ください。
+
+フレームワークには JUCE 8 を使用しており、JUCE の AGPLv3 オープンソースライセンスのもとで利用しています。
